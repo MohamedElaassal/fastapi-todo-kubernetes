@@ -6,6 +6,7 @@ Petite API REST de gestion de tâches construite avec Python et FastAPI. Les don
 
 - Python 3.12+ ou Docker
 - Pour Kubernetes local : `kubectl` et [kind](https://kind.sigs.k8s.io/) ou [Minikube](https://minikube.sigs.k8s.io/)
+- Pour le déploiement Terraform : Terraform 1.5+ et un contexte Kubernetes actif
 
 ## Lancer en local
 
@@ -63,9 +64,35 @@ kubectl port-forward service/todo-api 8000:80
 
 Tester dans un autre terminal avec `Invoke-RestMethod http://localhost:8000/health/ready`. Le Deployment définit des sondes de disponibilité et de vivacité, des limites de ressources et un contexte de sécurité renforcé.
 
+## Bonus : déploiement avec Terraform
+
+Le dossier `terraform/` gère les mêmes ressources Kubernetes (Deployment et Service) que le manifeste. Utilisez **soit Terraform, soit `kubectl apply`** pour gérer ces ressources, pas les deux simultanément.
+
+Sur un cluster neuf, construisez l'image et créez les ressources avec Terraform :
+
+```powershell
+docker build -t todo-api:local .
+terraform -chdir=terraform init
+terraform -chdir=terraform plan
+terraform -chdir=terraform apply
+```
+
+Le contexte Kubernetes par défaut est `docker-desktop`. Pour utiliser un autre contexte, par exemple Minikube, passez `-var="kube_context=minikube"` aux commandes `plan` et `apply`.
+
+Si les ressources existent déjà, par exemple après avoir suivi les étapes `kubectl apply` ci-dessus, importez-les dans l'état Terraform avant de planifier :
+
+```powershell
+terraform -chdir=terraform init
+terraform -chdir=terraform import kubernetes_deployment_v1.todo_api default/todo-api
+terraform -chdir=terraform import kubernetes_service_v1.todo_api default/todo-api
+terraform -chdir=terraform plan
+```
+
+L'état Terraform local est ignoré par Git. `terraform destroy` supprime le Deployment et le Service gérés, mais pas le cluster Kubernetes.
+
 ## Choix et améliorations possibles
 
 - FastAPI fournit validation d'entrée et documentation OpenAPI avec peu de code.
 - Une image Python slim et un utilisateur non-root réduisent la surface d'exécution.
 - Le pipeline teste l'application avant de construire l'image ; Kubernetes supervise l'état de l'API.
-- Pour aller plus loin : persister les tâches dans PostgreSQL, ajouter authentification et migrations, publier l'image dans un registre avec tags immuables, puis déployer via Helm ou Terraform. Les données en mémoire et l'absence de secrets/configuration externalisée conviennent uniquement à une démonstration.
+- Pour aller plus loin : persister les tâches dans PostgreSQL, ajouter authentification et migrations, publier l'image dans un registre avec tags immuables, puis ajouter un backend distant et le verrouillage de l'état Terraform. Les données en mémoire et l'absence de secrets/configuration externalisée conviennent uniquement à une démonstration.
